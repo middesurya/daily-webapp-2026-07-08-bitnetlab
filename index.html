@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BitNetLab — 1-bit / 1.58-bit LLM Quantization Laboratory</title>
+<meta name="description" content="Interactive laboratory for 1-bit and 1.58-bit (ternary) LLMs: absmean weight quantization, the straight-through estimator, matmul-free BitLinear inference, bit-width vs quality tradeoffs, memory/energy savings, and activation outliers. Everything runs live in your browser.">
+<style>
+:root{
+  --bg:#0a0d14; --bg2:#0e131f; --panel:#111827; --panel2:#16203450;
+  --line:#212e45; --line2:#2b3a56;
+  --ink:#eaf0fb; --mut:#8ea3c6; --dim:#5d7096;
+  --acc:#ffb454; --acc2:#5ea2ff; --acc3:#5ee6c4; --warn:#ffd166; --bad:#ff6b8a;
+  --neg:#ff6b8a; --zero:#5d7096; --pos:#5ee6c4;
+  --mono:"SFMono-Regular",ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:radial-gradient(1200px 700px at 78% -10%,#1a1631 0%,var(--bg) 55%);
+  color:var(--ink);font-family:var(--sans);line-height:1.55;-webkit-font-smoothing:antialiased}
+a{color:var(--acc2);text-decoration:none}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+header.top{padding:38px 0 18px;border-bottom:1px solid var(--line)}
+.kicker{font-family:var(--mono);font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--acc);opacity:.9}
+h1{font-size:clamp(28px,4.6vw,46px);margin:8px 0 6px;letter-spacing:-.5px;line-height:1.05}
+h1 .g{background:linear-gradient(92deg,var(--acc),var(--acc3) 50%,var(--acc2));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.sub{color:var(--mut);max-width:780px;font-size:15.5px}
+.tagrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.tag{font-family:var(--mono);font-size:11px;color:var(--mut);border:1px solid var(--line2);
+  padding:4px 9px;border-radius:999px;background:var(--panel)}
+nav.tabs{position:sticky;top:0;z-index:30;background:rgba(10,13,20,.86);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line);margin-top:18px}
+nav.tabs .wrap{display:flex;gap:4px;overflow-x:auto;padding:6px 20px;scrollbar-width:thin}
+.tabbtn{flex:0 0 auto;background:none;border:0;color:var(--dim);font-family:var(--mono);font-size:12.5px;
+  padding:11px 13px;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;transition:.15s}
+.tabbtn:hover{color:var(--mut)}
+.tabbtn.active{color:var(--ink);border-bottom-color:var(--acc)}
+.tabbtn b{color:var(--acc);margin-right:6px}
+main{padding:30px 0 80px}
+.panel{display:none;animation:fade .35s ease}
+.panel.active{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.mod-h{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.mod-h h2{font-size:23px;margin:0;letter-spacing:-.3px}
+.mod-h .num{font-family:var(--mono);color:var(--acc);font-size:13px;border:1px solid var(--line2);
+  border-radius:6px;padding:2px 8px}
+.lead{color:var(--mut);max-width:840px;margin:0 0 18px;font-size:14.5px}
+.grid{display:grid;gap:16px}
+.cols2{grid-template-columns:1fr 1fr}
+.cols3{grid-template-columns:1.35fr 1fr}
+.cols3b{grid-template-columns:1fr 1.35fr}
+@media(max-width:840px){.cols2,.cols3,.cols3b{grid-template-columns:1fr}}
+.card{background:linear-gradient(180deg,var(--panel),var(--bg2));border:1px solid var(--line);
+  border-radius:14px;padding:16px}
+.card h3{margin:0 0 10px;font-size:13.5px;font-family:var(--mono);color:var(--acc2);letter-spacing:.04em;
+  text-transform:uppercase;font-weight:600}
+canvas{display:block;width:100%;border-radius:10px;background:#06090f;border:1px solid var(--line)}
+.controls{display:flex;flex-direction:column;gap:13px}
+.ctl{display:flex;flex-direction:column;gap:5px}
+.ctl label{font-size:12.5px;color:var(--mut);display:flex;justify-content:space-between;font-family:var(--mono)}
+.ctl label b{color:var(--acc)}
+input[type=range]{-webkit-appearance:none;appearance:none;height:5px;border-radius:5px;background:var(--line2);outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;
+  background:var(--acc);cursor:pointer;box-shadow:0 0 0 4px rgba(255,180,84,.15)}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:var(--acc);cursor:pointer}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+button.act{background:var(--acc);color:#3a2400;border:0;font-weight:700;font-family:var(--mono);font-size:12.5px;
+  padding:9px 14px;border-radius:8px;cursor:pointer;transition:.15s}
+button.act:hover{filter:brightness(1.08)}
+button.ghost{background:var(--panel);color:var(--ink);border:1px solid var(--line2);font-family:var(--mono);
+  font-size:12.5px;padding:9px 13px;border-radius:8px;cursor:pointer}
+button.ghost:hover{border-color:var(--acc)}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:8px;overflow:hidden;flex-wrap:wrap}
+.seg button{background:var(--panel);color:var(--mut);border:0;font-family:var(--mono);font-size:12px;
+  padding:8px 12px;cursor:pointer}
+.seg button.on{background:var(--acc2);color:#08152e;font-weight:700}
+.stat{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.stat:last-child{border-bottom:0}
+.stat .k{color:var(--mut)}
+.stat .v{font-family:var(--mono);color:var(--ink)}
+.stat .v.good{color:var(--acc3)} .stat .v.bad{color:var(--bad)} .stat .v.hot{color:var(--acc)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--mut);font-family:var(--mono);margin-top:8px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.note{background:var(--panel2);border-left:3px solid var(--acc2);padding:11px 14px;border-radius:8px;
+  font-size:13.5px;color:var(--mut);margin-top:14px}
+.note b{color:var(--ink)}
+.kbd{font-family:var(--mono);font-size:12px;background:#0b1220;border:1px solid var(--line2);padding:1px 6px;border-radius:5px;color:var(--acc)}
+.bars{display:flex;flex-direction:column;gap:9px;margin-top:6px}
+.bar{display:grid;grid-template-columns:96px 1fr 74px;align-items:center;gap:10px;font-size:12.5px;font-family:var(--mono)}
+.bar .track{height:16px;background:#0b1220;border-radius:6px;overflow:hidden;border:1px solid var(--line)}
+.bar .fill{height:100%;border-radius:6px;transition:width .5s ease}
+.pill{font-family:var(--mono);font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line2)}
+.pill.ok{color:var(--acc3);border-color:#2c5} .pill.no{color:var(--bad);border-color:#a35}
+footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--dim);font-size:13px}
+footer a{color:var(--mut)}
+.mono{font-family:var(--mono)}
+.eq{font-family:var(--mono);font-size:13px;background:#0b1220;border:1px solid var(--line2);border-radius:8px;padding:11px 13px;color:var(--mut);overflow-x:auto}
+.eq b{color:var(--acc)} .eq .n{color:var(--neg)} .eq .z{color:var(--zero)} .eq .p{color:var(--pos)}
+small.cap{display:block;color:var(--dim);font-size:11.5px;margin-top:6px;font-family:var(--mono)}
+.tern{display:inline-block;width:16px;height:16px;border-radius:4px;text-align:center;line-height:16px;font-size:11px;font-family:var(--mono)}
+.chips{display:flex;flex-wrap:wrap;gap:4px;font-family:var(--mono);font-size:11px;margin-top:8px}
+.chips span{padding:2px 6px;border-radius:5px;border:1px solid var(--line2);background:#0b1220}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="kicker">Daily Webapp · 2026-07-08 · LabSeries</div>
+  <h1>Bit<span class="g">NetLab</span></h1>
+  <p class="sub">What if every weight in a language model were just <b>-1, 0, or +1</b>? Then matrix multiplication becomes <b>pure addition</b> — no multipliers, ~10&times; less energy, and 100B-parameter models running on a laptop CPU. Explore how <b>1.58-bit LLMs</b> (BitNet) are trained with the straight-through estimator, how <b>BitLinear</b> does matmul-free inference, where quality actually breaks, and how much memory and energy you really save. Every demo trains and runs live in your browser.</p>
+  <div class="tagrow">
+    <span class="tag">BitNet b1.58 · ternary weights</span>
+    <span class="tag">straight-through estimator</span>
+    <span class="tag">matmul-free inference</span>
+    <span class="tag">absmean / absmax quant</span>
+    <span class="tag">zero dependencies</span>
+  </div>
+</div></header>
+
+<nav class="tabs"><div class="wrap" id="tabbar"></div></nav>
+
+<main class="wrap" id="panels"></main>
+
+<footer><div class="wrap" style="padding:0">
+  <p><b style="color:var(--mut)">BitNetLab</b> — built autonomously with Claude Code · MIT License · open source at <a href="https://github.com/middesurya">github.com/middesurya</a>.</p>
+  <p>Educational simulator. Mechanisms are faithful toy implementations of ideas from BitNet (Wang et al. 2023), BitNet b1.58 (Ma et al. 2024), the straight-through estimator (Bengio et al. 2013) and standard LLM quantization practice. No pretrained weights and no network calls — the tiny networks are trained live, in your browser, from the math.</p>
+</div></footer>
+<script>
+"use strict";
+/* ============================ shared engine ============================ */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const fmt=(x,d)=>{d=d==null?2:d;return (Math.abs(x)>=1000)?x.toFixed(0):x.toFixed(d);};
+const lerp=(a,b,t)=>a+(b-a)*t;
+let RNG=mulberry32(12345);
+function gauss(){ // Box-Muller
+  let u=0,v=0; while(u===0)u=RNG(); while(v===0)v=RNG();
+  return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
+}
+function hidpi(cv,w,h){
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  cv.width=w*dpr; cv.height=h*dpr; cv.style.height=h+'px';
+  const ctx=cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0); return ctx;
+}
+function ternColor(v){ return v>0?'#5ee6c4':(v<0?'#ff6b8a':'#3a4763'); }
+function el(tag,cls,html){const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e;}
+
+/* absmean ternary quantization of a Float array -> {q:Int8, scale} ; BitNet b1.58 style
+   scale = mean(|w|) ;  q = clamp(round(w/scale), -1, 1) */
+function ternarize(w){
+  let s=0; for(let i=0;i<w.length;i++)s+=Math.abs(w[i]);
+  const scale=(s/w.length)||1e-8;
+  const q=new Int8Array(w.length);
+  for(let i=0;i<w.length;i++){ q[i]=clamp(Math.round(w[i]/scale),-1,1); }
+  return {q,scale};
+}
+/* binary (1-bit) sign quantization: scale=mean(|w|), q=sign(w) */
+function binarize(w){
+  let s=0; for(let i=0;i<w.length;i++)s+=Math.abs(w[i]);
+  const scale=(s/w.length)||1e-8;
+  const q=new Int8Array(w.length);
+  for(let i=0;i<w.length;i++){ q[i]= w[i]>=0?1:-1; }
+  return {q,scale};
+}
+/* generic k-bit symmetric quant of weights -> dequantized floats (for quality curve) */
+function quantKbit(w,bits){
+  if(bits>=16) return w.slice();
+  let mx=1e-8; for(let i=0;i<w.length;i++) mx=Math.max(mx,Math.abs(w[i]));
+  const levels=(1<<(bits-1))-1; // symmetric
+  const out=new Float64Array(w.length);
+  for(let i=0;i<w.length;i++){ const q=clamp(Math.round(w[i]/mx*levels),-levels,levels); out[i]=q/levels*mx; }
+  return out;
+}
+/* int8 absmax activation quant (per-tensor) used by BitLinear */
+function quantAct8(x){
+  let mx=1e-8; for(let i=0;i<x.length;i++) mx=Math.max(mx,Math.abs(x[i]));
+  const scale=127/mx; const q=new Int8Array(x.length);
+  for(let i=0;i<x.length;i++) q[i]=clamp(Math.round(x[i]*scale),-127,127);
+  return {q,scale}; // dequant: q/scale
+}
+
+/* ---------- module framework ---------- */
+const MODULES=[];
+function reg(m){MODULES.push(m);}
+
+/* ==================================================================== */
+/* MODULE 1 — Ternary Quantizer                                          */
+/* ==================================================================== */
+reg({id:'quant',tab:'Ternary Quantizer',num:'01',build(root){
+  root.innerHTML=`
+  <div class="mod-h"><span class="num">01</span><h2>The Ternary Quantizer</h2></div>
+  <p class="lead">A full-precision weight is a 32-bit float. BitNet b1.58 replaces it with one of just
+  <b>three</b> values — <span class="mono" style="color:var(--neg)">-1</span>,
+  <span class="mono" style="color:var(--zero)">0</span>,
+  <span class="mono" style="color:var(--pos)">+1</span> — plus one shared scale per tensor.
+  The rule is <b>absmean quantization</b>: scale by the average magnitude, then round to the nearest of {-1,0,+1}.
+  Watch a whole weight matrix collapse onto three levels, and see exactly what is lost.</p>
+  <div class="grid cols3b">
+    <div class="card controls">
+      <h3>Weight tensor</h3>
+      <div class="ctl"><label>Matrix size <b id="q_szv">24 × 24</b></label><input type="range" id="q_sz" min="8" max="40" step="8" value="24"></div>
+      <div class="ctl"><label>Weight spread σ <b id="q_stdv">1.00</b></label><input type="range" id="q_std" min="0.3" max="2.5" step="0.1" value="1"></div>
+      <div class="ctl"><label>Distribution</label>
+        <div class="seg" id="q_dist"><button data-v="gauss" class="on">Gaussian</button><button data-v="heavy">Heavy-tail</button><button data-v="bimodal">Bimodal</button></div></div>
+      <div class="ctl"><label>Quantizer</label>
+        <div class="seg" id="q_mode"><button data-v="tern" class="on">1.58-bit ternary</button><button data-v="bin">1-bit binary</button></div></div>
+      <div class="btnrow"><button class="ghost" id="q_reseed">↻ New random tensor</button></div>
+      <div style="margin-top:6px">
+        <div class="stat"><span class="k">Scale γ = mean|W|</span><span class="v hot" id="q_scale">–</span></div>
+        <div class="stat"><span class="k">Zeros (sparsity)</span><span class="v" id="q_zero">–</span></div>
+        <div class="stat"><span class="k">+1 / −1 share</span><span class="v" id="q_pm">–</span></div>
+        <div class="stat"><span class="k">Quant error (RMSE)</span><span class="v bad" id="q_err">–</span></div>
+        <div class="stat"><span class="k">Bits / weight</span><span class="v good" id="q_bits">1.58</span></div>
+        <div class="stat"><span class="k">Compression vs FP32</span><span class="v good" id="q_comp">–</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Weights: full-precision → ternary</h3>
+      <div class="grid cols2" style="gap:10px">
+        <div><canvas id="q_cvA" height="240"></canvas><small class="cap">FP32 weights (blue − / red +)</small></div>
+        <div><canvas id="q_cvB" height="240"></canvas><small class="cap" id="q_capB">Ternary {−1,0,+1}</small></div>
+      </div>
+      <canvas id="q_hist" height="150" style="margin-top:12px"></canvas>
+      <div class="legend"><span><i style="background:var(--neg)"></i>−1</span><span><i style="background:var(--zero)"></i>0</span><span><i style="background:var(--pos)"></i>+1</span><span><i style="background:#ffb454"></i>±γ thresholds</span></div>
+      <div class="eq" style="margin-top:12px">γ = (1/n) Σ|W<sub>i</sub>| &nbsp;&nbsp;·&nbsp;&nbsp; W&#770;<sub>i</sub> = <b>clip</b>( round( W<sub>i</sub> / γ ), −1, +1 ) &nbsp;∈&nbsp; { <span class="n">−1</span>, <span class="z">0</span>, <span class="p">+1</span> }</div>
+      <div class="note"><b>Why absmean?</b> Rounding at ±γ/2 sends every weight smaller than half the average magnitude to <b>0</b>. That single choice is what makes ternary nets naturally <b>sparse</b> — and sparsity is free speed. Binary (1-bit) has no zero state, so it keeps every weight but loses the "off" switch.</div>
+    </div>
+  </div>`;
+  const S={sz:24,std:1,dist:'gauss',mode:'tern',seed:7};
+  const $=id=>root.querySelector(id);
+  function genW(){
+    RNG=mulberry32(S.seed);
+    const n=S.sz*S.sz, w=new Float64Array(n);
+    for(let i=0;i<n;i++){
+      let v=gauss();
+      if(S.dist==='heavy'){ v=Math.sign(v)*Math.pow(Math.abs(v),2.2); } // fat tails
+      if(S.dist==='bimodal'){ v=(RNG()<.5?-1:1)*(0.8+0.4*Math.abs(v)); }
+      w[i]=v*S.std;
+    }
+    return w;
+  }
+  function heat(cv,w,quant){
+    const ctx=hidpi(cv,cv.clientWidth,240); const W=cv.clientWidth,H=240;
+    const n=S.sz, cw=W/n, ch=H/n;
+    let mx=1e-8; for(let i=0;i<w.length;i++)mx=Math.max(mx,Math.abs(w[i]));
+    for(let r=0;r<n;r++)for(let c=0;c<n;c++){
+      const v=w[r*n+c];
+      let col;
+      if(quant){ col=ternColor(v); }
+      else{ const t=clamp(v/mx,-1,1);
+        col = t>=0 ? `rgb(${94+ (255-94)*(1-t)|0},${230- (230-90)*t|0},${196-(196-90)*t|0})`
+                   : `rgb(${255},${107+ (150)*(1+t)|0},${138+(60)*(1+t)|0})`;
+        col = t>=0? `rgba(94,230,196,${0.15+0.85*t})` : `rgba(255,107,138,${0.15+0.85*(-t)})`;
+      }
+      ctx.fillStyle=col; ctx.fillRect(c*cw+0.5,r*ch+0.5,cw-1,ch-1);
+    }
+  }
+  function hist(w,scale){
+    const cv=$('#q_hist'); const ctx=hidpi(cv,cv.clientWidth,150); const W=cv.clientWidth,H=150;
+    ctx.clearRect(0,0,W,H);
+    const bins=61, lo=-3*S.std, hi=3*S.std, cnt=new Array(bins).fill(0);
+    for(let i=0;i<w.length;i++){ let b=Math.floor((w[i]-lo)/(hi-lo)*bins); b=clamp(b,0,bins-1); cnt[b]++; }
+    const mxc=Math.max(...cnt,1); const bw=W/bins;
+    for(let b=0;b<bins;b++){
+      const x=b*bw, h=cnt[b]/mxc*(H-24);
+      const cval=lo+(b+0.5)/bins*(hi-lo);
+      ctx.fillStyle = Math.abs(cval)<scale/2 ? 'rgba(93,112,150,.75)' : (cval>0?'rgba(94,230,196,.8)':'rgba(255,107,138,.8)');
+      ctx.fillRect(x+0.5,H-16-h,bw-1,h);
+    }
+    // threshold lines at ±scale/2 (rounding boundary) and ±scale (level centers)
+    ctx.strokeStyle='#ffb454'; ctx.lineWidth=1.5; ctx.setLineDash([4,3]);
+    [-scale/2,scale/2].forEach(t=>{const x=(t-lo)/(hi-lo)*W; ctx.beginPath();ctx.moveTo(x,4);ctx.lineTo(x,H-16);ctx.stroke();});
+    ctx.setLineDash([]);
+    ctx.fillStyle='#8ea3c6'; ctx.font='11px ui-monospace'; ctx.textAlign='center';
+    ctx.fillText('−γ/2',(-scale/2-lo)/(hi-lo)*W,H-3); ctx.fillText('+γ/2',(scale/2-lo)/(hi-lo)*W,H-3);
+    ctx.fillText('0',(0-lo)/(hi-lo)*W,H-3);
+  }
+  function run(){
+    const w=genW(); const q = S.mode==='tern'?ternarize(w):binarize(w);
+    heat($('#q_cvA'),w,false); heat($('#q_cvB'),Float64Array.from(q.q),true);
+    hist(w,q.scale);
+    let zeros=0,pos=0,neg=0,se=0;
+    for(let i=0;i<w.length;i++){ const qi=q.q[i]; if(qi===0)zeros++; else if(qi>0)pos++; else neg++; const d=w[i]-qi*q.scale; se+=d*d; }
+    const n=w.length;
+    $('#q_scale').textContent=fmt(q.scale,3);
+    $('#q_zero').textContent=(100*zeros/n).toFixed(1)+'%';
+    $('#q_pm').textContent=(100*pos/n).toFixed(0)+'% / '+(100*neg/n).toFixed(0)+'%';
+    $('#q_err').textContent=fmt(Math.sqrt(se/n),3);
+    const bits = S.mode==='tern'?1.58:1.0;
+    $('#q_bits').textContent=bits.toFixed(2);
+    $('#q_comp').textContent=(32/bits).toFixed(1)+'×';
+    $('#q_capB').textContent = S.mode==='tern'?'Ternary {−1,0,+1}':'Binary {−1,+1}';
+    $('#q_szv').textContent=S.sz+' × '+S.sz;
+  }
+  $('#q_sz').oninput=e=>{S.sz=+e.target.value;run();};
+  $('#q_std').oninput=e=>{S.std=+e.target.value;$('#q_stdv').textContent=S.std.toFixed(2);run();};
+  $('#q_reseed').onclick=()=>{S.seed=(Math.random()*1e6)|0;run();};
+  $('#q_dist').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.dist=b.dataset.v;[...b.parentNode.children].forEach(x=>x.classList.remove('on'));b.classList.add('on');run();});
+  $('#q_mode').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.mode=b.dataset.v;[...b.parentNode.children].forEach(x=>x.classList.remove('on'));b.classList.add('on');run();});
+  requestAnimationFrame(run);
+}});
+
+/* ============================ tiny MLP + STE ============================ */
+/* Latent full-precision weights; forward uses quantized weights per mode; backward
+   uses the straight-through estimator (gradient wrt quantized weight passes to latent). */
+function makeNet(sizes,seed){
+  RNG=mulberry32(seed);
+  const L=sizes.length-1, W=[],b=[];
+  for(let l=0;l<L;l++){
+    const o=sizes[l+1],i=sizes[l]; const w=new Float64Array(o*i);
+    const sc=Math.sqrt(2/i);
+    for(let k=0;k<w.length;k++)w[k]=gauss()*sc;
+    W.push(w); b.push(new Float64Array(o));
+  }
+  return {sizes,L,W,b,
+    // adam state
+    mW:W.map(w=>new Float64Array(w.length)), vW:W.map(w=>new Float64Array(w.length)),
+    mb:b.map(x=>new Float64Array(x.length)), vb:b.map(x=>new Float64Array(x.length)), t:0};
+}
+function effW(net,mode){ // effective (possibly quantized) weights for forward pass
+  if(mode==='fp32') return net.W;
+  return net.W.map(w=>{ const q= mode==='binary'?binarize(w):ternarize(w); const o=new Float64Array(w.length);
+    for(let i=0;i<w.length;i++)o[i]=q.q[i]*q.scale; return o; });
+}
+function forward(net,x,Weff){
+  const a=[x.slice()], z=[];
+  for(let l=0;l<net.L;l++){
+    const i=net.sizes[l],o=net.sizes[l+1],w=Weff[l],bb=net.b[l],ain=a[l],zo=new Float64Array(o),ao=new Float64Array(o);
+    for(let j=0;j<o;j++){ let s=bb[j]; for(let k=0;k<i;k++)s+=w[j*i+k]*ain[k]; zo[j]=s; }
+    z.push(zo);
+    if(l<net.L-1){ for(let j=0;j<o;j++)ao[j]=Math.tanh(zo[j]); a.push(ao); }
+    else{ // softmax
+      let mx=-1e9; for(let j=0;j<o;j++)mx=Math.max(mx,zo[j]);
+      let sum=0; for(let j=0;j<o;j++){ao[j]=Math.exp(zo[j]-mx);sum+=ao[j];}
+      for(let j=0;j<o;j++)ao[j]/=sum; a.push(ao);
+    }
+  }
+  return {a,z};
+}
+/* one minibatch step, returns loss. STE: gradient computed against Weff flows to net.W. */
+function trainStep(net,X,Y,lr,mode){
+  const B=X.length, Weff=effW(net,mode);
+  const gW=net.W.map(w=>new Float64Array(w.length)), gb=net.b.map(x=>new Float64Array(x.length));
+  let loss=0;
+  for(let s=0;s<B;s++){
+    const {a,z}=forward(net,X[s],Weff);
+    const out=a[net.L], y=Y[s];
+    loss += -Math.log(Math.max(out[y],1e-9));
+    // output delta (softmax+CE)
+    let delta=new Float64Array(out.length);
+    for(let j=0;j<out.length;j++)delta[j]=out[j]-(j===y?1:0);
+    for(let l=net.L-1;l>=0;l--){
+      const i=net.sizes[l],o=net.sizes[l+1],ain=a[l];
+      for(let j=0;j<o;j++){ const d=delta[j]; gb[l][j]+=d; for(let k=0;k<i;k++)gW[l][j*i+k]+=d*ain[k]; }
+      if(l>0){ // propagate through tanh
+        const dprev=new Float64Array(i);
+        for(let k=0;k<i;k++){ let s=0; for(let j=0;j<o;j++)s+=Weff[l][j*i+k]*delta[j]; dprev[k]=s*(1-a[l][k]*a[l][k]); }
+        delta=dprev;
+      }
+    }
+  }
+  // adam update on latent weights
+  net.t++; const b1=0.9,b2=0.999,eps=1e-8, bc1=1-Math.pow(b1,net.t), bc2=1-Math.pow(b2,net.t);
+  for(let l=0;l<net.L;l++){
+    const w=net.W[l],mw=net.mW[l],vw=net.vW[l],g=gW[l];
+    for(let k=0;k<w.length;k++){ const gk=g[k]/B; mw[k]=b1*mw[k]+(1-b1)*gk; vw[k]=b2*vw[k]+(1-b2)*gk*gk;
+      w[k]-=lr*(mw[k]/bc1)/(Math.sqrt(vw[k]/bc2)+eps); }
+    const bb=net.b[l],mb=net.mb[l],vb=net.vb[l],gg=gb[l];
+    for(let j=0;j<bb.length;j++){ const gk=gg[j]/B; mb[j]=b1*mb[j]+(1-b1)*gk; vb[j]=b2*vb[j]+(1-b2)*gk*gk;
+      bb[j]-=lr*(mb[j]/bc1)/(Math.sqrt(vb[j]/bc2)+eps); }
+  }
+  return loss/B;
+}
+function accuracy(net,X,Y,mode){
+  const Weff=effW(net,mode); let ok=0;
+  for(let s=0;s<X.length;s++){ const out=forward(net,X[s],Weff).a[net.L]; let am=0; for(let j=1;j<out.length;j++)if(out[j]>out[am])am=j; if(am===Y[s])ok++; }
+  return ok/X.length;
+}
+/* 2D datasets */
+function dataset(kind,n,seed){
+  RNG=mulberry32(seed); const X=[],Y=[];
+  for(let s=0;s<n;s++){
+    let x,y,lab;
+    if(kind==='moons'){ const up=RNG()<.5; const t=RNG()*Math.PI; const r=1+ (gauss()*0.12);
+      if(up){x=r*Math.cos(t);y=r*Math.sin(t);lab=0;} else {x=1-r*Math.cos(t);y=-r*Math.sin(t)+0.4;lab=1;}
+      x*=0.9;y*=0.9;
+    } else if(kind==='circles'){ const inr=RNG()<.5; const t=RNG()*2*Math.PI; const r=(inr?0.45:1.0)+gauss()*0.09; x=r*Math.cos(t);y=r*Math.sin(t);lab=inr?0:1; }
+    else if(kind==='spiral'){ const k=RNG()<.5?0:1; const t=RNG()*3.3; const r=t/3.3; const ang=t*3+k*Math.PI+gauss()*0.12; x=r*Math.cos(ang);y=r*Math.sin(ang);lab=k; }
+    else { // xor
+      x=(RNG()*2-1); y=(RNG()*2-1); lab=((x>0)!==(y>0))?1:0;
+    }
+    X.push([x,y]); Y.push(lab);
+  }
+  return {X,Y};
+}
+
+/* ==================================================================== */
+/* MODULE 2 — Live QAT Trainer (straight-through estimator)              */
+/* ==================================================================== */
+reg({id:'qat',tab:'Live QAT Trainer',num:'02',build(root){
+  root.innerHTML=`
+  <div class="mod-h"><span class="num">02</span><h2>Train a Ternary Network, Live</h2></div>
+  <p class="lead">Here is the trick that makes 1-bit LLMs actually learn. <b>round()</b> has zero gradient
+  everywhere — so how do you backprop through it? The <b>straight-through estimator</b>: keep a hidden
+  full-precision "latent" weight, quantize it to {−1,0,+1} on the <i>forward</i> pass, but on the
+  <i>backward</i> pass pretend the quantizer was the identity and update the latent weight directly.
+  Train the same tiny network in FP32, ternary, and binary and watch how close 1.58 bits gets.</p>
+  <div class="grid cols3">
+    <div class="card">
+      <h3>Decision boundary (live)</h3>
+      <canvas id="t_bd" height="340"></canvas>
+      <div class="legend"><span><i style="background:#5ea2ff"></i>class A</span><span><i style="background:#ffb454"></i>class B</span><span>shaded = model confidence</span></div>
+      <canvas id="t_loss" height="130" style="margin-top:12px"></canvas>
+      <small class="cap">loss (solid) &nbsp;·&nbsp; forward pass uses quantized weights, gradients update the latent FP weights</small>
+    </div>
+    <div class="card controls">
+      <h3>Setup</h3>
+      <div class="ctl"><label>Dataset</label>
+        <div class="seg" id="t_data"><button data-v="moons" class="on">Moons</button><button data-v="circles">Circles</button><button data-v="spiral">Spiral</button><button data-v="xor">XOR</button></div></div>
+      <div class="ctl"><label>Precision (forward)</label>
+        <div class="seg" id="t_mode"><button data-v="fp32">FP32</button><button data-v="ternary" class="on">1.58-bit</button><button data-v="binary">1-bit</button></div></div>
+      <div class="ctl"><label>Hidden width <b id="t_hv">16</b></label><input type="range" id="t_h" min="6" max="32" step="2" value="16"></div>
+      <div class="ctl"><label>Learning rate <b id="t_lrv">0.020</b></label><input type="range" id="t_lr" min="0.002" max="0.06" step="0.002" value="0.02"></div>
+      <div class="btnrow"><button class="act" id="t_run">▶ Train</button><button class="ghost" id="t_reset">↺ Reset</button><button class="ghost" id="t_race">⚡ Race all 3</button></div>
+      <div style="margin-top:6px">
+        <div class="stat"><span class="k">Epoch</span><span class="v" id="t_ep">0</span></div>
+        <div class="stat"><span class="k">Loss</span><span class="v" id="t_ls">–</span></div>
+        <div class="stat"><span class="k">Train accuracy</span><span class="v good" id="t_ac">–</span></div>
+        <div class="stat"><span class="k">Weight sparsity (0s)</span><span class="v" id="t_sp">–</span></div>
+        <div class="stat"><span class="k">Model bits/weight</span><span class="v hot" id="t_bits">1.58</span></div>
+      </div>
+      <div class="note" id="t_race_out"><b>Race all 3</b> trains FP32, 1.58-bit and 1-bit on identical data + init and reports the accuracy gap. On easy 2-D tasks ternary usually lands within a point or two of FP32; binary is the one that struggles.</div>
+    </div>
+  </div>`;
+  const $=id=>root.querySelector(id);
+  const S={data:'moons',mode:'ternary',H:16,lr:0.02,seed:101};
+  let net,DS,run=false,ep=0,lossHist=[],raf=0;
+  function build(){ net=makeNet([2,S.H,S.H,2],S.seed); DS=dataset(S.data,240,S.seed+9); ep=0; lossHist=[]; draw(); stats(0); }
+  function boundary(){
+    const cv=$('#t_bd'); const W=cv.clientWidth,H=340; const ctx=hidpi(cv,W,H);
+    const G=46, Weff=effW(net,S.mode); const img=ctx.createImageData(1,1);
+    const sx=v=>(v+1.6)/3.2*W, sy=v=>(1.6-v)/3.2*H;
+    const cell=W/G;
+    for(let gx=0;gx<G;gx++)for(let gy=0;gy<Math.ceil(H/cell);gy++){
+      const vx=(gx+0.5)/G*3.2-1.6, vy=1.6-(gy+0.5)/(H/cell)*3.2;
+      const out=forward(net,[vx,vy],Weff).a[net.L]; const p=out[1];
+      const r=lerp(94,255,p),g=lerp(162,180,p),b=lerp(255,84,p);
+      ctx.fillStyle=`rgba(${r|0},${g|0},${b|0},${0.16+0.2*Math.abs(p-0.5)*2})`;
+      ctx.fillRect(gx*cell,gy*cell,cell+1,cell+1);
+    }
+    for(let s=0;s<DS.X.length;s++){ const[x,y]=DS.X[s];
+      ctx.fillStyle=DS.Y[s]===0?'#5ea2ff':'#ffb454'; ctx.strokeStyle='#0a0d14'; ctx.lineWidth=1;
+      ctx.beginPath();ctx.arc(sx(x),sy(y),3.2,0,7);ctx.fill();ctx.stroke(); }
+  }
+  function lossPlot(){
+    const cv=$('#t_loss'); const W=cv.clientWidth,H=130; const ctx=hidpi(cv,W,H); ctx.clearRect(0,0,W,H);
+    ctx.strokeStyle='#212e45'; for(let i=0;i<=3;i++){const y=6+i/3*(H-24);ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+    if(lossHist.length<2)return; const mx=Math.max(...lossHist,0.1);
+    ctx.strokeStyle='#ffb454'; ctx.lineWidth=2; ctx.beginPath();
+    lossHist.forEach((l,i)=>{const x=i/(lossHist.length-1)*W, y=6+(1-l/mx)*(H-24); i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+    ctx.stroke();
+    ctx.fillStyle='#8ea3c6'; ctx.font='10px ui-monospace'; ctx.fillText('loss '+fmt(lossHist[lossHist.length-1],3),6,14);
+  }
+  function draw(){ boundary(); lossPlot(); }
+  function sparsity(){ if(S.mode==='fp32')return 0; let z=0,n=0; net.W.forEach(w=>{const q=S.mode==='binary'?binarize(w):ternarize(w);for(let i=0;i<w.length;i++){n++;if(q.q[i]===0)z++;}}); return z/n; }
+  function stats(loss){
+    $('#t_ep').textContent=ep; $('#t_ls').textContent=loss?fmt(loss,3):'–';
+    $('#t_ac').textContent=(100*accuracy(net,DS.X,DS.Y,S.mode)).toFixed(1)+'%';
+    $('#t_sp').textContent= S.mode==='fp32'?'—':(100*sparsity()).toFixed(1)+'%';
+    $('#t_bits').textContent = S.mode==='fp32'?'32':(S.mode==='binary'?'1.00':'1.58');
+  }
+  function loop(){ if(!run)return;
+    let loss=0; const B=32;
+    for(let it=0;it<6;it++){ const bx=[],by=[]; for(let k=0;k<B;k++){const j=(RNG()*DS.X.length)|0;bx.push(DS.X[j]);by.push(DS.Y[j]);} loss=trainStep(net,bx,by,S.lr,S.mode); ep++; }
+    lossHist.push(loss); if(lossHist.length>240)lossHist.shift();
+    draw(); stats(loss);
+    raf=requestAnimationFrame(loop);
+  }
+  function setSeg(wrap,v){ $(wrap).querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===v)); }
+  $('#t_data').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.data=b.dataset.v;setSeg('#t_data',S.data);build();});
+  $('#t_mode').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.mode=b.dataset.v;setSeg('#t_mode',S.mode);stats(lossHist[lossHist.length-1]||0);draw();});
+  $('#t_h').oninput=e=>{S.H=+e.target.value;$('#t_hv').textContent=S.H;build();};
+  $('#t_lr').oninput=e=>{S.lr=+e.target.value;$('#t_lrv').textContent=S.lr.toFixed(3);};
+  $('#t_run').onclick=()=>{ run=!run; $('#t_run').textContent=run?'❚❚ Pause':'▶ Train'; if(run){RNG=mulberry32(S.seed+ep+1);loop();} else cancelAnimationFrame(raf); };
+  $('#t_reset').onclick=()=>{run=false;$('#t_run').textContent='▶ Train';cancelAnimationFrame(raf);build();};
+  $('#t_race').onclick=()=>{
+    run=false;$('#t_run').textContent='▶ Train';cancelAnimationFrame(raf);
+    const modes=['fp32','ternary','binary'],res={};
+    modes.forEach(m=>{ const n2=makeNet([2,S.H,S.H,2],S.seed); const d=dataset(S.data,240,S.seed+9);
+      RNG=mulberry32(S.seed+1);
+      for(let e=0;e<900;e++){ const bx=[],by=[]; for(let k=0;k<32;k++){const j=(RNG()*d.X.length)|0;bx.push(d.X[j]);by.push(d.Y[j]);} trainStep(n2,bx,by,S.lr,m); }
+      res[m]=100*accuracy(n2,d.X,d.Y,m); });
+    $('#t_race_out').innerHTML=`<b>Race result</b> (900 epochs, identical init & data): FP32 <b style="color:var(--acc3)">${res.fp32.toFixed(1)}%</b> · 1.58-bit ternary <b style="color:var(--acc)">${res.ternary.toFixed(1)}%</b> · 1-bit binary <b style="color:var(--bad)">${res.binary.toFixed(1)}%</b>. Ternary gap to FP32: <b>${(res.fp32-res.ternary).toFixed(1)} pts</b> — for ~20× less memory.`;
+  };
+  requestAnimationFrame(build);
+}});
+
+/* ==================================================================== */
+/* MODULE 3 — BitLinear: matmul-free forward pass                        */
+/* ==================================================================== */
+reg({id:'bitlinear',tab:'Matmul-Free BitLinear',num:'03',build(root){
+  root.innerHTML=`
+  <div class="mod-h"><span class="num">03</span><h2>BitLinear — Multiplication, Deleted</h2></div>
+  <p class="lead">Inside a normal transformer, the dominant cost is <b>y = W·x</b> — millions of
+  floating-point multiply-adds. When W holds only {−1,0,+1}, every multiply becomes trivial:
+  <b>+1 means add</b>, <b>−1 means subtract</b>, <b>0 means skip</b>. The whole layer collapses to
+  integer additions. Step through one BitLinear neuron and watch the accumulator build with no
+  multiplier ever firing.</p>
+  <div class="grid cols3">
+    <div class="card">
+      <h3>Accumulator (one output neuron)</h3>
+      <canvas id="b_cv" height="300"></canvas>
+      <div class="legend"><span><i style="background:var(--pos)"></i>+1 → add</span><span><i style="background:var(--neg)"></i>−1 → subtract</span><span><i style="background:var(--zero)"></i>0 → skip</span></div>
+      <div class="btnrow" style="margin-top:12px"><button class="act" id="b_play">▶ Run accumulation</button><button class="ghost" id="b_step">Step ›</button><button class="ghost" id="b_new">↻ New neuron</button></div>
+    </div>
+    <div class="card controls">
+      <h3>Layer</h3>
+      <div class="ctl"><label>Input dimension k <b id="b_kv">12</b></label><input type="range" id="b_k" min="6" max="24" step="2" value="12"></div>
+      <div class="ctl"><label>Output dimension <b id="b_ov">512</b></label><input type="range" id="b_o" min="64" max="4096" step="64" value="512"></div>
+      <div class="eq">RMSNorm(x) → int8 <b>absmax</b> act quant → ternary W → accumulate</div>
+      <div style="margin-top:4px">
+        <div class="stat"><span class="k">Multiplies this neuron</span><span class="v good" id="b_mul">0</span></div>
+        <div class="stat"><span class="k">Additions</span><span class="v" id="b_add">–</span></div>
+        <div class="stat"><span class="k">Skipped (sparsity)</span><span class="v" id="b_skip">–</span></div>
+        <div class="stat"><span class="k">Accumulator</span><span class="v hot" id="b_acc">0</span></div>
+        <div class="stat"><span class="k">Output y (dequant)</span><span class="v" id="b_out">–</span></div>
+      </div>
+      <div class="note"><b>Full layer, this size:</b> a standard FP layer needs
+        <b id="b_fpmul">–</b> multiply-adds. BitLinear needs <b id="b_bnadd" style="color:var(--acc3)">–</b>
+        additions and <b>0</b> multiplies — that is the entire reason 1.58-bit models can run fast on a
+        plain CPU. Weight scale γ and activation scale are the only floats, applied <i>once</i> at the end.</div>
+    </div>
+  </div>`;
+  const $=id=>root.querySelector(id);
+  const S={k:12,o:512,seed:3}; let x,w,q,acc,idx,playing,raf,actq,ascale,addN,skipN;
+  function gen(){
+    RNG=mulberry32(S.seed);
+    x=new Float64Array(S.k); for(let i=0;i<S.k;i++)x[i]=gauss();
+    // RMSNorm
+    let ms=0; for(let i=0;i<S.k;i++)ms+=x[i]*x[i]; ms=Math.sqrt(ms/S.k)+1e-6; for(let i=0;i<S.k;i++)x[i]/=ms;
+    const aq=quantAct8(x); actq=aq.q; ascale=aq.scale;
+    w=new Float64Array(S.k); for(let i=0;i<S.k;i++)w[i]=gauss(); q=ternarize(w);
+    acc=0; idx=0; addN=0; skipN=0;
+    $('#b_kv').textContent=S.k;
+    const layer=S.k*S.o;
+    $('#b_fpmul').textContent=layer.toLocaleString();
+    let nz=0; // estimate full-layer nonzeros using this row's sparsity
+    for(let i=0;i<S.k;i++) if(q.q[i]!==0) nz++;
+    $('#b_bnadd').textContent=Math.round(layer*nz/S.k).toLocaleString();
+    draw(); upd();
+  }
+  function upd(){
+    $('#b_mul').textContent='0';
+    $('#b_add').textContent=addN;
+    $('#b_skip').textContent=skipN+' / '+S.k;
+    $('#b_acc').textContent=acc;
+    if(idx>=S.k){ const y=acc*ascale*q.scale; $('#b_out').textContent=fmt(y,3); }
+    else $('#b_out').textContent='…';
+  }
+  function draw(){
+    const cv=$('#b_cv'); const W=cv.clientWidth,H=300; const ctx=hidpi(cv,W,H); ctx.clearRect(0,0,W,H);
+    const n=S.k, rowY=40, cw=Math.min(46,(W-20)/n);
+    const x0=(W-cw*n)/2;
+    ctx.font='11px ui-monospace'; ctx.textAlign='center';
+    ctx.fillStyle='#8ea3c6'; ctx.fillText('int8 activation  ×  ternary weight',W/2,16);
+    for(let i=0;i<n;i++){
+      const cx=x0+i*cw+cw/2;
+      // activation cell
+      ctx.fillStyle= i<idx?'#0e1626':'#0b1220'; ctx.strokeStyle='#212e45';
+      ctx.fillRect(x0+i*cw+2,rowY,cw-4,30); ctx.strokeRect(x0+i*cw+2,rowY,cw-4,30);
+      ctx.fillStyle=i===idx?'#ffb454':'#eaf0fb'; ctx.fillText(actq[i],cx,rowY+20);
+      // weight cell
+      const wv=q.q[i]; ctx.fillStyle=ternColor(wv);
+      ctx.globalAlpha=i<idx?0.35:(i===idx?1:0.8);
+      ctx.fillRect(x0+i*cw+2,rowY+38,cw-4,26); ctx.globalAlpha=1;
+      ctx.fillStyle='#0a0d14'; ctx.font='bold 12px ui-monospace';
+      ctx.fillText(wv>0?'+1':(wv<0?'−1':'0'),cx,rowY+56); ctx.font='11px ui-monospace';
+      // op label
+      if(i<idx){ ctx.fillStyle=wv>0?'#5ee6c4':(wv<0?'#ff6b8a':'#5d7096'); ctx.fillText(wv>0?'＋':(wv<0?'－':'skip'),cx,rowY+80); }
+    }
+    // accumulator bar
+    const by=200, maxA=Math.max(20, Math.abs(acc)*1.3+10);
+    ctx.strokeStyle='#212e45'; ctx.beginPath();ctx.moveTo(20,by);ctx.lineTo(W-20,by);ctx.stroke();
+    ctx.fillStyle='#8ea3c6'; ctx.textAlign='left'; ctx.fillText('accumulator (integer)',20,by-14);
+    const mid=W/2, sc=(W/2-30)/maxA;
+    ctx.fillStyle= acc>=0?'rgba(94,230,196,.85)':'rgba(255,107,138,.85)';
+    ctx.fillRect(mid, by+8, acc*sc, 26);
+    ctx.fillStyle='#eaf0fb'; ctx.textAlign='center'; ctx.font='bold 15px ui-monospace';
+    ctx.fillText((acc>=0?'+':'')+acc, mid, by+60);
+    ctx.font='11px ui-monospace'; ctx.fillStyle='#5d7096'; ctx.textAlign='center';
+    ctx.fillText(idx>=n?'× (act_scale × γ) → y':'multiplies used: 0', W/2, by+82);
+  }
+  function stepOne(){ if(idx>=S.k)return false; const wv=q.q[idx]; if(wv>0){acc+=actq[idx];addN++;} else if(wv<0){acc-=actq[idx];addN++;} else {skipN++;} idx++; draw();upd(); return true; }
+  function play(){ if(!playing)return; if(!stepOne()){playing=false;$('#b_play').textContent='▶ Run accumulation';return;} raf=setTimeout(()=>requestAnimationFrame(play),240); }
+  $('#b_k').oninput=e=>{S.k=+e.target.value;gen();};
+  $('#b_o').oninput=e=>{S.o=+e.target.value;$('#b_ov').textContent=S.o;gen();};
+  $('#b_play').onclick=()=>{ if(idx>=S.k){acc=0;idx=0;addN=0;skipN=0;} playing=!playing; $('#b_play').textContent=playing?'❚❚ Pause':'▶ Run accumulation'; if(playing)play(); else clearTimeout(raf); };
+  $('#b_step').onclick=()=>{ if(idx>=S.k){acc=0;idx=0;addN=0;skipN=0;draw();upd();} stepOne(); };
+  $('#b_new').onclick=()=>{S.seed=(Math.random()*1e6)|0;playing=false;$('#b_play').textContent='▶ Run accumulation';gen();};
+  requestAnimationFrame(gen);
+}});
+
+/* ==================================================================== */
+/* MODULE 4 — Bit-width vs quality (PTQ curve + QAT star)                */
+/* ==================================================================== */
+reg({id:'bitwidth',tab:'Bit-width vs Quality',num:'04',build(root){
+  root.innerHTML=`
+  <div class="mod-h"><span class="num">04</span><h2>Where Does Quality Break?</h2></div>
+  <p class="lead">Fewer bits means a smaller, faster model — until accuracy falls off a cliff. This module
+  trains one real FP32 network, then <b>post-training-quantizes</b> its weights to every bit width and
+  measures accuracy. The curve usually collapses below ~4 bits. Then it drops in a network
+  <b>trained</b> at 1.58 bits with the STE (module 2): <b>quantization-aware training</b> recovers most
+  of the loss — the core insight behind BitNet.</p>
+  <div class="grid cols3">
+    <div class="card">
+      <h3>Accuracy vs bits per weight</h3>
+      <canvas id="w_cv" height="330"></canvas>
+      <div class="legend"><span><i style="background:#ff6b8a"></i>post-training quant (PTQ)</span><span><i style="background:#5ee6c4"></i>QAT ternary (trained)</span><span><i style="background:#5ea2ff"></i>FP32 baseline</span></div>
+    </div>
+    <div class="card controls">
+      <h3>Experiment</h3>
+      <div class="ctl"><label>Task</label>
+        <div class="seg" id="w_data"><button data-v="moons" class="on">Moons</button><button data-v="circles">Circles</button><button data-v="spiral">Spiral (hard)</button></div></div>
+      <div class="ctl"><label>Hidden width <b id="w_hv">20</b></label><input type="range" id="w_h" min="8" max="32" step="4" value="20"></div>
+      <div class="btnrow"><button class="act" id="w_go">▶ Run sweep</button></div>
+      <div id="w_tbl" style="margin-top:6px"></div>
+      <div class="note"><b>Read the gap.</b> The distance between the red PTQ point at 1.58 bits and the
+      green QAT point is the value of quantization-aware training. On real LLMs the same shape holds:
+      naive 2-bit PTQ is unusable, but a model <i>pretrained</i> ternary matches an FP16 model of the
+      same size class.</div>
+    </div>
+  </div>`;
+  const $=id=>root.querySelector(id);
+  const S={data:'moons',H:20,seed:202};
+  const BITS=[32,8,4,3,2,1.58,1];
+  let results=null;
+  function trainFP(){ const net=makeNet([2,S.H,S.H,2],S.seed); const d=dataset(S.data,300,S.seed+5); RNG=mulberry32(S.seed+1);
+    for(let e=0;e<1100;e++){const bx=[],by=[];for(let k=0;k<32;k++){const j=(RNG()*d.X.length)|0;bx.push(d.X[j]);by.push(d.Y[j]);}trainStep(net,bx,by,0.02,'fp32');} return {net,d}; }
+  function ptqAcc(net,d,bits){
+    // build a clone with quantized weights, eval
+    const clone={sizes:net.sizes,L:net.L,W:net.W.map((w,l)=>{
+      if(bits===1) {const q=binarize(w);const o=new Float64Array(w.length);for(let i=0;i<w.length;i++)o[i]=q.q[i]*q.scale;return o;}
+      if(Math.abs(bits-1.58)<0.01){const q=ternarize(w);const o=new Float64Array(w.length);for(let i=0;i<w.length;i++)o[i]=q.q[i]*q.scale;return o;}
+      return quantKbit(w,Math.round(bits));
+    }),b:net.b};
+    return accuracy(clone,d.X,d.Y,'fp32');
+  }
+  function qatTernary(){ const net=makeNet([2,S.H,S.H,2],S.seed); const d=dataset(S.data,300,S.seed+5); RNG=mulberry32(S.seed+1);
+    for(let e=0;e<1100;e++){const bx=[],by=[];for(let k=0;k<32;k++){const j=(RNG()*d.X.length)|0;bx.push(d.X[j]);by.push(d.Y[j]);}trainStep(net,bx,by,0.02,'ternary');} return 100*accuracy(net,d.X,d.Y,'ternary'); }
+  function run(){
+    $('#w_go').textContent='… training'; 
+    setTimeout(()=>{
+      const {net,d}=trainFP();
+      const ptq=BITS.map(bt=>({bits:bt, acc:100*ptqAcc(net,d,bt)}));
+      const qat=qatTernary();
+      results={ptq,qat,fp:ptq[0].acc}; draw(); table();
+      $('#w_go').textContent='▶ Re-run sweep';
+    },20);
+  }
+  function draw(){
+    const cv=$('#w_cv'); const W=cv.clientWidth,H=330; const ctx=hidpi(cv,W,H); ctx.clearRect(0,0,W,H);
+    const padL=42,padB=34,padT=14,padR=14; const pw=W-padL-padR, ph=H-padB-padT;
+    const x=b=>padL + (Math.log2(b)-0)/(Math.log2(32)) * pw; // log2 axis 1..32
+    const y=a=>padT + (1-(a-40)/60)*ph; // 40..100%
+    ctx.strokeStyle='#212e45'; ctx.fillStyle='#5d7096'; ctx.font='10px ui-monospace';
+    for(let a=40;a<=100;a+=10){const yy=y(a);ctx.beginPath();ctx.moveTo(padL,yy);ctx.lineTo(W-padR,yy);ctx.stroke();ctx.textAlign='right';ctx.fillText(a+'%',padL-6,yy+3);}
+    [1,1.58,2,4,8,16,32].forEach(b=>{const xx=x(b);ctx.strokeStyle='#182338';ctx.beginPath();ctx.moveTo(xx,padT);ctx.lineTo(xx,H-padB);ctx.stroke();ctx.fillStyle='#5d7096';ctx.textAlign='center';ctx.fillText(b==1.58?'1.58':b,xx,H-padB+14);});
+    ctx.fillStyle='#8ea3c6'; ctx.fillText('bits / weight  →',W/2,H-4);
+    if(!results)return;
+    // FP baseline line
+    ctx.strokeStyle='#5ea2ff'; ctx.setLineDash([5,4]); ctx.beginPath();ctx.moveTo(padL,y(results.fp));ctx.lineTo(W-padR,y(results.fp));ctx.stroke();ctx.setLineDash([]);
+    // PTQ curve
+    ctx.strokeStyle='#ff6b8a'; ctx.lineWidth=2; ctx.beginPath();
+    results.ptq.forEach((p,i)=>{const xx=x(p.bits),yy=y(p.acc);i?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy);});ctx.stroke();
+    results.ptq.forEach(p=>{ctx.fillStyle='#ff6b8a';ctx.beginPath();ctx.arc(x(p.bits),y(p.acc),3.5,0,7);ctx.fill();});
+    // QAT ternary star at 1.58
+    const qx=x(1.58),qy=y(results.qat);
+    ctx.fillStyle='#5ee6c4'; ctx.beginPath();ctx.arc(qx,qy,6,0,7);ctx.fill();
+    ctx.strokeStyle='#0a0d14';ctx.lineWidth=1.5;ctx.stroke();
+    ctx.fillStyle='#5ee6c4';ctx.font='11px ui-monospace';ctx.textAlign='left';ctx.fillText('QAT '+results.qat.toFixed(0)+'%',qx+9,qy+3);
+    // gap arrow
+    const px=x(1.58),py=y(results.ptq.find(p=>Math.abs(p.bits-1.58)<0.01).acc);
+    ctx.strokeStyle='#ffb454';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(qx,qy);ctx.lineTo(px,py);ctx.stroke();ctx.setLineDash([]);
+  }
+  function table(){ if(!results)return; let h='<div class="bars">';
+    results.ptq.forEach(p=>{const pct=(p.acc-40)/60*100; h+=`<div class="bar"><span>${p.bits==1.58?'1.58b':p.bits+'b'}</span><div class="track"><div class="fill" style="width:${clamp(pct,2,100)}%;background:linear-gradient(90deg,#ff6b8a,#ffb454)"></div></div><span>${p.acc.toFixed(0)}%</span></div>`;});
+    h+=`<div class="bar"><span style="color:var(--acc3)">1.58 QAT</span><div class="track"><div class="fill" style="width:${clamp((results.qat-40)/60*100,2,100)}%;background:#5ee6c4"></div></div><span>${results.qat.toFixed(0)}%</span></div></div>`;
+    $('#w_tbl').innerHTML=h;
+  }
+  $('#w_data').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.data=b.dataset.v;$('#w_data').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));});
+  $('#w_h').oninput=e=>{S.H=+e.target.value;$('#w_hv').textContent=S.H;};
+  $('#w_go').onclick=run;
+  requestAnimationFrame(()=>{draw();run();});
+}});
+
+/* ==================================================================== */
+/* MODULE 5 — Memory & Energy calculator                                 */
+/* ==================================================================== */
+reg({id:'budget',tab:'Memory & Energy',num:'05',build(root){
+  root.innerHTML=`
+  <div class="mod-h"><span class="num">05</span><h2>The Payoff: Memory & Energy</h2></div>
+  <p class="lead">LLM decoding is <b>memory-bandwidth bound</b> — the GPU/CPU spends most of its time
+  reading weights, not computing. Shrink each weight from 16 bits to 1.58 and you read ~10× less, so a
+  model that needed a data-center GPU can decode on a laptop. And because ternary matmul is addition-only,
+  the arithmetic energy drops too. Dial in a model size and see what 1.58 bits buys.</p>
+  <div class="grid cols3b">
+    <div class="card controls">
+      <h3>Model & hardware</h3>
+      <div class="ctl"><label>Parameters <b id="e_pv">7.0 B</b></label><input type="range" id="e_p" min="0" max="100" step="1" value="27"></div>
+      <div class="ctl"><label>Baseline precision</label>
+        <div class="seg" id="e_base"><button data-v="16" class="on">FP16</button><button data-v="8">INT8</button></div></div>
+      <div class="ctl"><label>Device RAM / VRAM <b id="e_rv">16 GB</b></label><input type="range" id="e_r" min="4" max="192" step="4" value="16"></div>
+      <div class="ctl"><label>Memory bandwidth <b id="e_bwv">50 GB/s</b></label><input type="range" id="e_bw" min="20" max="1000" step="10" value="50"></div>
+      <small class="cap">Laptop DDR5 ≈ 50–100 GB/s · Apple M-series ≈ 200–400 · H100 ≈ 3300</small>
+    </div>
+    <div class="card">
+      <h3>Comparison</h3>
+      <div class="grid cols2" style="gap:12px">
+        <div>
+          <div class="stat"><span class="k">Baseline size</span><span class="v" id="e_bs">–</span></div>
+          <div class="stat"><span class="k">Fits in memory?</span><span class="v" id="e_bfit">–</span></div>
+          <div class="stat"><span class="k">Decode speed</span><span class="v" id="e_btps">–</span></div>
+        </div>
+        <div>
+          <div class="stat"><span class="k">BitNet 1.58b size</span><span class="v good" id="e_ns">–</span></div>
+          <div class="stat"><span class="k">Fits in memory?</span><span class="v good" id="e_nfit">–</span></div>
+          <div class="stat"><span class="k">Decode speed</span><span class="v good" id="e_ntps">–</span></div>
+        </div>
+      </div>
+      <div class="bars" id="e_bars" style="margin-top:14px"></div>
+      <div class="grid cols2" style="gap:12px;margin-top:14px">
+        <div class="stat"><span class="k">Memory saved</span><span class="v hot" id="e_save">–</span></div>
+        <div class="stat"><span class="k">Speedup (mem-bound)</span><span class="v hot" id="e_spd">–</span></div>
+      </div>
+      <div class="stat"><span class="k">Arithmetic energy / MAC</span><span class="v" id="e_energy">–</span></div>
+      <div class="note" id="e_story">–</div>
+    </div>
+  </div>`;
+  const $=id=>root.querySelector(id);
+  const S={logp:27,base:16,ram:16,bw:50};
+  // energy per op (pJ, ~7nm-ish order of magnitude): fp16 MAC dominated by multiply; int add tiny
+  const E={fp16mac:1.5, int8mac:0.4, intadd:0.03};
+  function params(){ // slider 0..100 -> 0.1B .. 120B log
+    return 0.1*Math.pow(1200,S.logp/100); }
+  function fmtB(gb){ return gb>=1?gb.toFixed(gb<10?2:1)+' GB':(gb*1024).toFixed(0)+' MB'; }
+  function run(){
+    const P=params(); $('#e_pv').textContent=(P<1?(P*1000).toFixed(0)+' M':P.toFixed(1)+' B');
+    const baseBits=S.base, baseGB=P*1e9*baseBits/8/1e9, bnGB=P*1e9*1.58/8/1e9;
+    const bfit=baseGB<=S.ram, nfit=bnGB<=S.ram;
+    const btps=baseGB>0? S.bw/baseGB : 0, ntps=bnGB>0? S.bw/bnGB : 0;
+    $('#e_bs').textContent=fmtB(baseGB); $('#e_ns').textContent=fmtB(bnGB);
+    $('#e_bfit').innerHTML=bfit?'<span class="pill ok">yes</span>':'<span class="pill no">no</span>';
+    $('#e_nfit').innerHTML=nfit?'<span class="pill ok">yes</span>':'<span class="pill no">no</span>';
+    $('#e_btps').textContent=(bfit?btps.toFixed(btps<10?1:0):'0')+' tok/s';
+    $('#e_ntps').textContent=(nfit?ntps.toFixed(ntps<10?1:0):'0')+' tok/s';
+    $('#e_save').textContent=(baseBits/1.58).toFixed(1)+'× less';
+    $('#e_spd').textContent=(baseBits/1.58).toFixed(1)+'×';
+    const macE=S.base===16?E.fp16mac:E.int8mac;
+    $('#e_energy').textContent=`${macE}pJ → ${E.intadd}pJ  (${(macE/E.intadd).toFixed(0)}× lower)`;
+    // bars
+    const mx=Math.max(baseGB,bnGB,S.ram);
+    $('#e_bars').innerHTML=`
+      <div class="bar"><span>${S.base===16?'FP16':'INT8'}</span><div class="track"><div class="fill" style="width:${clamp(baseGB/mx*100,1,100)}%;background:${bfit?'#5ea2ff':'#ff6b8a'}"></div></div><span>${fmtB(baseGB)}</span></div>
+      <div class="bar"><span>1.58-bit</span><div class="track"><div class="fill" style="width:${clamp(bnGB/mx*100,1,100)}%;background:#5ee6c4"></div></div><span>${fmtB(bnGB)}</span></div>
+      <div class="bar"><span style="color:var(--dim)">your RAM</span><div class="track"><div class="fill" style="width:${clamp(S.ram/mx*100,1,100)}%;background:#2b3a56"></div></div><span>${S.ram} GB</span></div>`;
+    let story;
+    if(bfit && nfit) story=`Both fit. But BitNet reads ${(baseBits/1.58).toFixed(1)}× fewer bytes per token, so it decodes about <b>${(ntps/btps).toFixed(1)}× faster</b> on the same ${S.bw} GB/s bus.`;
+    else if(!bfit && nfit) story=`The ${S.base===16?'FP16':'INT8'} model (<b>${fmtB(baseGB)}</b>) <b>overflows</b> your ${S.ram} GB — it would swap to disk and crawl. The 1.58-bit version (<b>${fmtB(bnGB)}</b>) <b>fits</b>, decoding at ~${ntps.toFixed(0)} tok/s. This is the "100B params on a laptop" headline.`;
+    else if(!bfit && !nfit) story=`Even at 1.58 bits this model needs <b>${fmtB(bnGB)}</b> — still over your ${S.ram} GB. Drop the parameter count or add RAM.`;
+    else story=`Configured.`;
+    $('#e_story').innerHTML='<b>Verdict:</b> '+story;
+  }
+  $('#e_p').oninput=e=>{S.logp=+e.target.value;run();};
+  $('#e_r').oninput=e=>{S.ram=+e.target.value;$('#e_rv').textContent=S.ram+' GB';run();};
+  $('#e_bw').oninput=e=>{S.bw=+e.target.value;$('#e_bwv').textContent=S.bw+' GB/s';run();};
+  $('#e_base').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.base=+b.dataset.v;$('#e_base').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));run();});
+  requestAnimationFrame(run);
+}});
+
+/* ==================================================================== */
+/* MODULE 6 — Outliers & scaling granularity                             */
+/* ==================================================================== */
+reg({id:'outliers',tab:'Outliers & Scaling',num:'06',build(root){
+  root.innerHTML=`
+  <div class="mod-h"><span class="num">06</span><h2>The Catch: Activation Outliers</h2></div>
+  <p class="lead">Weights are well-behaved, so a single per-tensor scale (absmean) ternarizes them cleanly.
+  <b>Activations are not.</b> A few "outlier" channels can be 10–100× larger than the rest, and a single
+  absmax scale then wastes almost all of int8's range on those few values — everything else rounds to
+  near-zero. That's why BitNet keeps weights at 1.58 bits but quantizes <b>activations per-token</b> (W1.58A8).
+  Inject outliers and watch per-tensor quantization fall apart.</p>
+  <div class="grid cols3">
+    <div class="card">
+      <h3>Activation vector → int8</h3>
+      <canvas id="o_cv" height="300"></canvas>
+      <div class="legend"><span><i style="background:#5ea2ff"></i>normal channel</span><span><i style="background:#ff6b8a"></i>outlier</span><span><i style="background:#ffb454"></i>quant grid</span></div>
+    </div>
+    <div class="card controls">
+      <h3>Activations</h3>
+      <div class="ctl"><label>Outlier channels <b id="o_nv">2</b></label><input type="range" id="o_n" min="0" max="6" step="1" value="2"></div>
+      <div class="ctl"><label>Outlier magnitude <b id="o_mv">30×</b></label><input type="range" id="o_m" min="2" max="80" step="1" value="30"></div>
+      <div class="ctl"><label>Scaling granularity</label>
+        <div class="seg" id="o_g"><button data-v="tensor" class="on">Per-tensor</button><button data-v="token">Per-token (grouped)</button></div></div>
+      <div class="btnrow"><button class="ghost" id="o_new">↻ New activations</button></div>
+      <div style="margin-top:6px">
+        <div class="stat"><span class="k">Quant error, normal chans</span><span class="v bad" id="o_en">–</span></div>
+        <div class="stat"><span class="k">Effective bits used (normal)</span><span class="v" id="o_eb">–</span></div>
+        <div class="stat"><span class="k">Scales stored</span><span class="v" id="o_sc">–</span></div>
+      </div>
+      <div class="note" id="o_note"><b>Per-tensor</b> uses one scale for the whole vector: the outliers set it, so the many small channels collapse. <b>Per-token/grouped</b> scaling gives each group its own scale, protecting the small channels — at the cost of storing a few more floats. This is the exact tradeoff BitNet resolves by keeping weights ternary and only activations int8.</div>
+    </div>
+  </div>`;
+  const $=id=>root.querySelector(id);
+  const S={n:2,mag:30,g:'tensor',seed:11,dim:32};
+  let x,outIdx;
+  function gen(){
+    RNG=mulberry32(S.seed); const d=S.dim; x=new Float64Array(d); outIdx=new Set();
+    for(let i=0;i<d;i++)x[i]=gauss()*1.0;
+    for(let k=0;k<S.n;k++){ const j=(RNG()*d)|0; outIdx.add(j); x[j]=(RNG()<.5?-1:1)*S.mag*(0.7+0.6*RNG()); }
+    run();
+  }
+  function quantGroups(){
+    const d=S.dim; const q=new Int8Array(d), deq=new Float64Array(d);
+    if(S.g==='tensor'){ let mx=1e-8;for(let i=0;i<d;i++)mx=Math.max(mx,Math.abs(x[i])); const sc=127/mx;
+      for(let i=0;i<d;i++){q[i]=clamp(Math.round(x[i]*sc),-127,127);deq[i]=q[i]/sc;} return {q,deq,scales:1,mxArr:[mx]}; }
+    // grouped per-token: 4 groups each own scale
+    const G=4, gs=d/G, mxArr=[]; for(let g=0;g<G;g++){let mx=1e-8;for(let i=g*gs;i<(g+1)*gs;i++)mx=Math.max(mx,Math.abs(x[i]));mxArr.push(mx);const sc=127/mx;for(let i=g*gs;i<(g+1)*gs;i++){q[i]=clamp(Math.round(x[i]*sc),-127,127);deq[i]=q[i]/sc;}}
+    return {q,deq,scales:G,mxArr};
+  }
+  function run(){
+    const d=S.dim; const {q,deq,scales,mxArr}=quantGroups();
+    // error on normal channels
+    let se=0,cnt=0; for(let i=0;i<d;i++){ if(!outIdx.has(i)){ se+=(x[i]-deq[i])**2; cnt++; } }
+    const rmse=Math.sqrt(se/Math.max(cnt,1));
+    // effective bits: normal channels range vs step size
+    const normMax=Math.max(...[...Array(d).keys()].filter(i=>!outIdx.has(i)).map(i=>Math.abs(x[i])),1e-6);
+    const step= S.g==='tensor'? mxArr[0]/127 : (Math.min(...mxArr)/127);
+    const effLevels=Math.max(1,normMax/step); const effBits=Math.log2(2*effLevels+1);
+    $('#o_en').textContent=fmt(rmse,3); $('#o_en').className='v '+(rmse>0.15?'bad':'good');
+    $('#o_eb').textContent=effBits.toFixed(1)+' / 8 bits'; $('#o_eb').className='v '+(effBits<4?'bad':'good');
+    $('#o_sc').textContent=scales+(scales>1?' (grouped)':' (whole tensor)');
+    draw(deq,mxArr);
+  }
+  function draw(deq,mxArr){
+    const cv=$('#o_cv'); const W=cv.clientWidth,H=300; const ctx=hidpi(cv,W,H); ctx.clearRect(0,0,W,H);
+    const d=S.dim, bw=W/d, mid=H*0.62;
+    let mx=1e-8;for(let i=0;i<d;i++)mx=Math.max(mx,Math.abs(x[i])); const sc=(H*0.5)/mx;
+    // quant grid lines (per-tensor => uniform; grouped => draw min-group step)
+    const step= S.g==='tensor'? mxArr[0]/127 : Math.min(...mxArr)/127;
+    ctx.strokeStyle='rgba(255,180,84,.18)';
+    for(let l=-127;l<=127;l+=16){ const yy=mid-l*step*sc; if(yy>4&&yy<H-4){ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(W,yy);ctx.stroke();} }
+    ctx.strokeStyle='#212e45';ctx.beginPath();ctx.moveTo(0,mid);ctx.lineTo(W,mid);ctx.stroke();
+    for(let i=0;i<d;i++){
+      const isO=outIdx.has(i); const h=x[i]*sc;
+      ctx.fillStyle=isO?'rgba(255,107,138,.85)':'rgba(94,162,255,.85)';
+      ctx.fillRect(i*bw+1,mid- (h>0?h:0),bw-2,Math.abs(h));
+      // dequant marker
+      const hy=mid-deq[i]*sc; ctx.fillStyle='#ffb454'; ctx.fillRect(i*bw+1,hy-1,bw-2,2);
+    }
+    ctx.fillStyle='#8ea3c6';ctx.font='10px ui-monospace';ctx.textAlign='left';
+    ctx.fillText('bars = true activation · amber = int8 reconstruction',6,14);
+    if(S.g==='token'){ const G=4,gs=d/G; ctx.strokeStyle='#2b3a56';ctx.setLineDash([2,3]); for(let g=1;g<G;g++){const xx=g*gs*bw;ctx.beginPath();ctx.moveTo(xx,4);ctx.lineTo(xx,H-4);ctx.stroke();}ctx.setLineDash([]); ctx.fillStyle='#5d7096';ctx.fillText('4 groups, independent scales',6,H-6); }
+  }
+  $('#o_n').oninput=e=>{S.n=+e.target.value;$('#o_nv').textContent=S.n;gen();};
+  $('#o_m').oninput=e=>{S.mag=+e.target.value;$('#o_mv').textContent=S.mag+'×';run();};
+  $('#o_g').querySelectorAll('button').forEach(b=>b.onclick=()=>{S.g=b.dataset.v;$('#o_g').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));run();});
+  $('#o_new').onclick=()=>{S.seed=(Math.random()*1e6)|0;gen();};
+  requestAnimationFrame(gen);
+}});
+
+/* ============================ tab bootstrap ============================ */
+(function(){
+  const bar=document.getElementById('tabbar'), panels=document.getElementById('panels');
+  let built={};
+  MODULES.forEach((m,i)=>{
+    const btn=el('button','tabbtn'+(i===0?' active':''),`<b>${m.num}</b>${m.tab}`);
+    btn.onclick=()=>{ [...bar.children].forEach(c=>c.classList.remove('active')); btn.classList.add('active');
+      [...panels.children].forEach(p=>p.classList.remove('active'));
+      let pan=document.getElementById('pan_'+m.id);
+      if(!pan){ pan=el('section','panel'); pan.id='pan_'+m.id; panels.appendChild(pan); }
+      pan.classList.add('active');
+      if(!built[m.id]){ built[m.id]=true; try{m.build(pan);}catch(e){pan.innerHTML='<div class="note">Module error: '+e.message+'</div>';console.error(e);} }
+    };
+    bar.appendChild(btn);
+  });
+  // build first
+  const first=MODULES[0]; const pan=el('section','panel active'); pan.id='pan_'+first.id; panels.appendChild(pan);
+  built[first.id]=true; try{first.build(pan);}catch(e){pan.innerHTML='<div class="note">Module error: '+e.message+'</div>';console.error(e);}
+})();
+</script>
+</body>
+</html>
